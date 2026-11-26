@@ -1,0 +1,306 @@
+
+---
+---
+
+<section class="comments-section" id="reader-notes">
+  <div class="comments-heading">
+    <h2>LEAVE A NOTE</h2>
+   
+  </div>
+
+  <form id="comment-form">
+    <div class="comment-field">
+      <label for="comment-name">YOUR NAME</label>
+      <input
+        id="comment-name"
+        name="name"
+        type="text"
+        placeholder="Name or pseudonym"
+        maxlength="40"
+        required
+      />
+    </div>
+
+    <div class="comment-field">
+      <label for="comment-body">YOUR COMMENT</label>
+      <textarea
+        id="comment-body"
+        name="body"
+        placeholder="Write something..."
+        maxlength="1000"
+        rows="5"
+        required
+      ></textarea>
+    </div>
+
+    <!-- Simple honeypot field for basic bot filtering -->
+    <div class="comment-honeypot" aria-hidden="true">
+      <label for="website">Website</label>
+      <input id="website" name="website" tabindex="-1" autocomplete="off" />
+    </div>
+
+    <div class="comment-submit-row">
+      <p id="comment-status" aria-live="polite"></p>
+      <button type="submit" id="comment-submit">
+        POST COMMENT ↗
+      </button>
+    </div>
+  </form>
+
+  <div class="reader-notes">
+    <h3>READER NOTES</h3>
+    <div id="comments-list" aria-live="polite">
+      <p class="comments-loading">Loading reader notes...</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { createClient } from "@supabase/supabase-js";
+
+  const supabase = createClient(
+    import.meta.env.PUBLIC_SUPABASE_URL,
+    import.meta.env.SUPABASE_PUBLISHABLE_KEY
+  );
+
+  const form = document.querySelector<HTMLFormElement>("#comment-form")!;
+  const nameInput = document.querySelector<HTMLInputElement>("#comment-name")!;
+  const bodyInput = document.querySelector<HTMLTextAreaElement>("#comment-body")!;
+  const honeypot = document.querySelector<HTMLInputElement>("#website")!;
+  const submitButton = document.querySelector<HTMLButtonElement>("#comment-submit")!;
+  const status = document.querySelector<HTMLParagraphElement>("#comment-status")!;
+  const commentsList = document.querySelector<HTMLDivElement>("#comments-list")!;
+
+  async function loadComments() {
+    commentsList.replaceChildren();
+
+    const { data, error } = await supabase
+      .from("comments")
+      .select("id, name, body, created_at")
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (error) {
+      commentsList.textContent = "Couldn't load reader notes. Please try again later.";
+      console.error(error);
+      return;
+    }
+
+    if (!data || data.length === 0) {
+      commentsList.textContent = "No notes yet. Be the first to leave one.";
+      return;
+    }
+
+    for (const comment of data) {
+      const article = document.createElement("article");
+      article.className = "reader-comment";
+
+      const name = document.createElement("h4");
+      name.textContent = comment.name;
+
+      const body = document.createElement("p");
+      body.textContent = comment.body;
+
+      const date = document.createElement("time");
+      date.className = "comment-date";
+      date.dateTime = comment.created_at;
+      date.textContent = new Date(comment.created_at).toLocaleDateString(
+        undefined,
+        { day: "numeric", month: "long", year: "numeric" }
+      );
+
+      article.append(name, body, date);
+      commentsList.append(article);
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    if (honeypot.value) return;
+
+    const name = nameInput.value.trim();
+    const body = bodyInput.value.trim();
+
+    if (!name || !body) {
+      status.textContent = "Please fill in both fields.";
+      return;
+    }
+
+    submitButton.disabled = true;
+    status.textContent = "Posting your note...";
+
+    const { error } = await supabase
+      .from("comments")
+      .insert([{ name, body }]);
+
+    if (error) {
+      status.textContent = "Couldn't post your note. Please try again.";
+      console.error(error);
+      submitButton.disabled = false;
+      return;
+    }
+
+    form.reset();
+    status.textContent = "Your note has been posted. Thank you!";
+    await loadComments();
+
+    submitButton.disabled = false;
+  });
+
+  loadComments();
+</script>
+
+<style>
+  .comments-section {
+    max-width: 800px;
+    margin: 80px auto 50px;
+    padding: 0;
+    color: #171717;
+  }
+
+  .comments-heading h2,
+  .reader-notes h3 {
+    color: #1747c9;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+
+  .comments-heading p {
+    font-size: 14px;
+    margin: 10px 0 28px;
+    line-height: 1.7;
+  }
+
+  .comment-field {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-bottom: 20px;
+  }
+
+  .comment-field label {
+    font-family: "IBM Plex Mono", monospace;
+    color: #1747c9;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+
+  .comment-field input,
+  .comment-field textarea {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #d5d5d5;
+    border-radius: 0;
+    background: #fff;
+    color: #171717;
+    padding: 14px;
+    font: inherit;
+    font-size: 14px;
+  }
+
+  .comment-field textarea {
+    resize: vertical;
+    min-height: 120px;
+    line-height: 1.7;
+  }
+
+  .comment-field input:focus,
+  .comment-field textarea:focus {
+    outline: 1px solid #1747c9;
+    border-color: #1747c9;
+  }
+
+  .comment-submit-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 55px;
+  }
+
+  #comment-status {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  #comment-submit {
+    background: #1747c9;
+    color: white;
+    border: 1px solid #1747c9;
+    padding: 12px 17px;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  #comment-submit:hover {
+    background: white;
+    color: #1747c9;
+  }
+
+  #comment-submit:disabled {
+    opacity: 0.5;
+    cursor: wait;
+  }
+
+  .reader-notes h3 {
+    margin-bottom: 25px;
+  }
+
+  .reader-comment {
+    border-top: 1px solid #dedede;
+    padding: 20px 0;
+  }
+
+  .reader-comment h4 {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0 0 10px;
+  }
+
+  .reader-comment p {
+    font-size: 14px;
+    line-height: 1.8;
+    margin: 0 0 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .comment-date {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 10px;
+    color: #777;
+  }
+
+  .comments-loading {
+    font-size: 13px;
+    color: #777;
+  }
+
+  .comment-honeypot {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  @media (max-width: 600px) {
+    .comments-section {
+      margin-top: 55px;
+      padding: 0;
+    }
+
+    .comment-submit-row {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    #comment-submit {
+      align-self: flex-end;
+    }
+  }
+</style>
