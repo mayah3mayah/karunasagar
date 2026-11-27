@@ -4,6 +4,7 @@ import { Image } from "astro:assets";
 import type { ImageMetadata } from "astro";
 import "../styles/zine.css";
 import SpeedInsights from "@vercel/speed-insights/astro";
+import Comments from "../components/comments.astro";
 // Automatically discover all zine images
 const imageFiles = import.meta.glob(
   "../assets/*.{jpg,jpeg,png,webp,avif}",
@@ -116,7 +117,7 @@ const cover = coverEntry?.[1];
       </section>
 
     </main>
-
+    <Comments />
     <!-- Minimal ending -->
     <footer class="site-footer">
       <span>KARUNA SAGAR</span>
