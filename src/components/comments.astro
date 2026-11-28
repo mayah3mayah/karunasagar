@@ -1,5 +1,10 @@
 
 ---
+interface Props {
+  issue: "01" | "02";
+}
+
+const { issue } = Astro.props;
 ---
 
 <section class="comments-section" id="reader-notes">
@@ -75,10 +80,11 @@
     commentsList.replaceChildren();
 
     const { data, error } = await supabase
-      .from("comments")
-      .select("id, name, body, created_at")
-      .order("created_at", { ascending: false })
-      .limit(100);
+  .from("comments")
+  .select("id, name, body, created_at")
+  .eq("issue", issue)
+  .order("created_at", { ascending: false })
+  .limit(100);
 
     if (error) {
       commentsList.textContent = "Couldn't load reader notes. Please try again later.";
@@ -131,8 +137,8 @@
     status.textContent = "Posting your note...";
 
     const { error } = await supabase
-      .from("comments")
-      .insert([{ name, body }]);
+  .from("comments")
+  .insert([{ name, body, issue }]);
 
     if (error) {
       status.textContent = "Couldn't post your note. Please try again.";
