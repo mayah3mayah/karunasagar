@@ -74,8 +74,10 @@ console.log("Supabase environment check:", {
   keyLength: supabaseKey?.length ?? 0
 });
 
-const supabase = createClient(supabaseUrl, supabaseKey);
-
+const supabase = createClient(
+  import.meta.env.PUBLIC_SUPABASE_URL,
+  import.meta.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY
+);
   const section = document.querySelector<HTMLElement>(".comments-section")!;
   const issue = section.dataset.issue!;
 
