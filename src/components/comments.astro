@@ -7,10 +7,13 @@ interface Props {
 const { issue } = Astro.props;
 ---
 
-<section class="comments-section" id="reader-notes">
+<section
+  class="comments-section"
+  id="reader-notes"
+  data-issue={issue}
+>
   <div class="comments-heading">
     <h2>LEAVE A NOTE</h2>
-   
   </div>
 
   <form id="comment-form">
@@ -38,7 +41,6 @@ const { issue } = Astro.props;
       ></textarea>
     </div>
 
-    <!-- Simple honeypot field for basic bot filtering -->
     <div class="comment-honeypot" aria-hidden="true">
       <label for="website">Website</label>
       <input id="website" name="website" tabindex="-1" autocomplete="off" />
@@ -63,10 +65,19 @@ const { issue } = Astro.props;
 <script>
   import { createClient } from "@supabase/supabase-js";
 
-  const supabase = createClient(
-    import.meta.env.PUBLIC_SUPABASE_URL,
-    import.meta.env.SUPABASE_PUBLISHABLE_KEY
-  );
+const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL;
+const supabaseKey = import.meta.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+console.log("Supabase environment check:", {
+  hasUrl: Boolean(supabaseUrl),
+  hasKey: Boolean(supabaseKey),
+  keyLength: supabaseKey?.length ?? 0
+});
+
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+  const section = document.querySelector<HTMLElement>(".comments-section")!;
+  const issue = section.dataset.issue!;
 
   const form = document.querySelector<HTMLFormElement>("#comment-form")!;
   const nameInput = document.querySelector<HTMLInputElement>("#comment-name")!;
@@ -76,26 +87,71 @@ const { issue } = Astro.props;
   const status = document.querySelector<HTMLParagraphElement>("#comment-status")!;
   const commentsList = document.querySelector<HTMLDivElement>("#comments-list")!;
 
+  // Each issue has its own browser storage namespace.
+  const storageKey = `karuna-sagar-delete-tokens-${issue}`;
+
+  function getSavedTokens(): Record<string, string> {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) || "{}");
+    } catch {
+      return {};
+    }
+  }
+
+  function saveToken(commentId: string, token: string) {
+    const tokens = getSavedTokens();
+    tokens[commentId] = token;
+    localStorage.setItem(storageKey, JSON.stringify(tokens));
+  }
+
+  function removeToken(commentId: string) {
+    const tokens = getSavedTokens();
+    delete tokens[commentId];
+    localStorage.setItem(storageKey, JSON.stringify(tokens));
+  }
+
+  // Generate a cryptographically random private token.
+  function generateToken(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    return Array.from(bytes)
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  // Hash the token before sending it to Supabase.
+  async function hashToken(token: string): Promise<string> {
+    const encoded = new TextEncoder().encode(token);
+    const digest = await crypto.subtle.digest("SHA-256", encoded);
+
+    return Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
   async function loadComments() {
     commentsList.replaceChildren();
 
     const { data, error } = await supabase
-  .from("comments")
-  .select("id, name, body, created_at")
-  .eq("issue", issue)
-  .order("created_at", { ascending: false })
-  .limit(100);
+      .from("comments")
+      .select("id, name, body, created_at")
+      .eq("issue", issue)
+      .order("created_at", { ascending: false })
+      .limit(100);
 
     if (error) {
-      commentsList.textContent = "Couldn't load reader notes. Please try again later.";
+      commentsList.textContent =
+        "Couldn't load reader notes. Please try again later.";
       console.error(error);
       return;
     }
 
     if (!data || data.length === 0) {
-      commentsList.textContent = "No notes yet. Be the first to leave one.";
+      commentsList.textContent =
+        "No notes yet. Be the first to leave one.";
       return;
     }
+
+    const savedTokens = getSavedTokens();
 
     for (const comment of data) {
       const article = document.createElement("article");
@@ -116,6 +172,65 @@ const { issue } = Astro.props;
       );
 
       article.append(name, body, date);
+
+      // Show Delete only when this browser has the comment's token.
+      if (savedTokens[comment.id]) {
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.className = "comment-delete";
+        deleteButton.textContent = "DELETE";
+        deleteButton.setAttribute(
+          "aria-label",
+          `Delete comment by ${comment.name}`
+        );
+
+        deleteButton.addEventListener("click", async () => {
+          const confirmed = window.confirm(
+            "Are you sure you want to permanently delete your comment?"
+          );
+
+          if (!confirmed) return;
+
+          deleteButton.disabled = true;
+          deleteButton.textContent = "DELETING...";
+
+          try {
+            const token = getSavedTokens()[comment.id];
+
+            if (!token) {
+              throw new Error("Deletion token not found in this browser.");
+            }
+
+            const { data, error } = await supabase.rpc(
+              "delete_own_comment",
+              {
+                p_comment_id: String(comment.id),
+                p_token: token,
+              }
+            );
+
+            if (error) throw error;
+
+            if (data !== true) {
+              throw new Error(
+                "The deletion could not be verified. Your comment was not deleted."
+              );
+            }
+
+            removeToken(String(comment.id));
+            await loadComments();
+          } catch (error) {
+            console.error(error);
+            deleteButton.disabled = false;
+            deleteButton.textContent = "DELETE";
+            status.textContent =
+              "Couldn't delete your comment. Please try again.";
+          }
+        });
+
+        article.append(deleteButton);
+      }
+
       commentsList.append(article);
     }
   }
@@ -136,22 +251,46 @@ const { issue } = Astro.props;
     submitButton.disabled = true;
     status.textContent = "Posting your note...";
 
-    const { error } = await supabase
-  .from("comments")
-  .insert([{ name, body, issue }]);
+    try {
+      const token = generateToken();
+      const tokenHash = await hashToken(token);
 
-    if (error) {
-      status.textContent = "Couldn't post your note. Please try again.";
+      const { data, error } = await supabase
+        .from("comments")
+        .insert([{
+          name,
+          body,
+          issue,
+          delete_token_hash: tokenHash,
+        }])
+        .select("id")
+        .single();
+
+      if (error) throw error;
+
+      // Keep the private token only in this browser.
+      try {
+        saveToken(String(data.id), token);
+      } catch (storageError) {
+        console.error("Could not save deletion token:", storageError);
+        status.textContent =
+          "Your note was posted, but this browser couldn't save its delete option.";
+        form.reset();
+        await loadComments();
+        return;
+      }
+
+      form.reset();
+      status.textContent = "Your note has been posted. Thank you!";
+
+      await loadComments();
+    } catch (error) {
       console.error(error);
+      status.textContent =
+        "Couldn't post your note. Please try again.";
+    } finally {
       submitButton.disabled = false;
-      return;
     }
-
-    form.reset();
-    status.textContent = "Your note has been posted. Thank you!";
-    await loadComments();
-
-    submitButton.disabled = false;
   });
 
   loadComments();
@@ -255,32 +394,79 @@ const { issue } = Astro.props;
   .reader-notes h3 {
     margin-bottom: 25px;
   }
+/* Individual comment bubble */
+:global(.reader-comment) {
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 24px;
+  padding: 16px 20px;
+  background: #f2f2f2;
+  border: none;
+  border-radius: 24px;
+  font-family: inherit;
+  color: #171717;
+}
 
-  .reader-comment {
-    border-top: 1px solid #dedede;
-    padding: 20px 0;
-  }
+/* Reader name */
+:global(.reader-comment h4) {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  margin: 0 0 6px;
+}
 
-  .reader-comment h4 {
-    font-size: 14px;
-    font-weight: 600;
-    margin: 0 0 10px;
-  }
+/* Comment text */
+:global(.reader-comment p) {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.7;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
-  .reader-comment p {
-    font-size: 14px;
-    line-height: 1.8;
-    margin: 0 0 12px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
+/* Date below bubble */
+:global(.comment-date) {
+  display: block;
+  margin: 7px 0 0 8px;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #888;
+}
 
-  .comment-date {
-    font-family: "IBM Plex Mono", monospace;
-    font-size: 10px;
-    color: #777;
-  }
+/* Delete control */
+:global(.comment-delete) {
+  display: inline-block;
+  margin: 2px 0 0 8px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: #1747c9;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
 
+:global(.comment-delete:hover) {
+  text-decoration: underline;
+}
+
+:global(.comment-delete:disabled) {
+  opacity: 0.45;
+  cursor: wait;
+}
+
+:global(.comments-loading) {
+  font-family: inherit;
+  font-size: 13px;
+  color: #777;
+}
   .comments-loading {
     font-size: 13px;
     color: #777;
@@ -292,6 +478,26 @@ const { issue } = Astro.props;
     width: 1px;
     height: 1px;
     overflow: hidden;
+  }
+
+    :global(#comment-status) {
+    color: #1747c9;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  :global(#comments-list) {
+    color: #1747c9;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+
+  :global(.comments-loading) {
+    color: #1747c9;
+    font-family: inherit;
+    font-size: 13px;
   }
 
   @media (max-width: 600px) {
