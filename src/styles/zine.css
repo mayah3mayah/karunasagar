@@ -323,3 +323,81 @@ body {
     font-size: 8px;
   }
 }
+
+/* =========================================
+   HOMEPAGE — ISSUE INDEX
+   ========================================= */
+
+.issue-index {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 18px;
+}
+
+.issue-cover-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.issue-cover-link {
+  display: block;
+  color: var(--zine-blue);
+  text-decoration: none;
+}
+
+.issue-cover {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+}
+
+.issue-cover-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.issue-label {
+  margin: 12px 0 0;
+  color: var(--zine-blue);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.issue-cover-link:hover {
+  opacity: 0.8;
+}
+
+/* Mobile: stack the covers */
+@media (max-width: 600px) {
+  .issue-index {
+    padding: 0 12px;
+  }
+
+  .issue-cover-grid {
+    grid-template-columns: 1fr;
+    gap: 35px;
+  }
+}
+.issue-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-decoration: none;
+}
+
+.issue-label {
+  display: block;
+  color: var(--zine-blue);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-align: left;
+}

@@ -3,35 +3,30 @@
 import { Image } from "astro:assets";
 import type { ImageMetadata } from "astro";
 import "../styles/zine.css";
-import SpeedInsights from "@vercel/speed-insights/astro";
-import Comments from "../components/comments.astro";
-// Automatically discover all zine images
-const imageFiles = import.meta.glob(
-  "../assets/*.{jpg,jpeg,png,webp,avif}",
+
+const issue01Files = import.meta.glob(
+  "../assets/issue-01/*.{jpg,jpeg,png,webp,avif}",
   {
     eager: true,
     import: "default",
   }
 ) as Record<string, ImageMetadata>;
 
-const collator = new Intl.Collator(undefined, {
-  numeric: true,
-  sensitivity: "base",
-});
+const issue02Files = import.meta.glob(
+  "../assets/issue-02/*.{jpg,jpeg,png,webp,avif}",
+  {
+    eager: true,
+    import: "default",
+  }
+) as Record<string, ImageMetadata>;
 
-const entries = Object.entries(imageFiles);
+const findCover = (files: Record<string, ImageMetadata>) =>
+  Object.entries(files).find(([path]) =>
+    /(^|\/)cover\.(jpg|jpeg|png|webp|avif)$/i.test(path)
+  )?.[1];
 
-// Find cover
-const coverEntry = entries.find(([path]) =>
-  /(^|\/)cover\.(jpg|jpeg|png|webp|avif)$/i.test(path)
-);
-
-// Find and sort interior pages
-const pages = entries
-  .filter(([path]) => /(^|\/)notes_/i.test(path))
-  .sort(([a], [b]) => collator.compare(a, b));
-
-const cover = coverEntry?.[1];
+const issue01Cover = findCover(issue01Files);
+const issue02Cover = findCover(issue02Files);
 ---
 
 <!doctype html>
@@ -59,173 +54,54 @@ const cover = coverEntry?.[1];
   </head>
 
   <body>
-    <!-- Navigation: scrolls away naturally -->
     <header class="site-header">
       <nav class="navigation" aria-label="Main navigation">
         <div class="navigation-left">
-          <a class="brand" href="#top">KARUNA SAGAR</a>
-
-          <span class="navigation-subtitle">
-    
-          </span>
+          <a class="brand" href="/">KARUNA SAGAR</a>
+          <span class="navigation-subtitle"></span>
         </div>
 
-        <span class="byline"> an everyday Ambedkarite zine by mayah</span>
+        <span class="byline">an everyday Ambedkarite zine by mayah</span>
       </nav>
     </header>
 
-    <!-- Thin reading progress indicator -->
-    <div
-      class="reading-progress"
-      role="progressbar"
-      aria-label="Reading progress"
-      aria-valuemin="0"
-      aria-valuemax="100"
-      aria-valuenow="0"
-    >
-      <span class="reading-progress__fill"></span>
-    </div>
+    <main class="issue-index">
+      <section class="issue-cover-grid" aria-label="Zine issues">
 
-    <main id="top" class="zine-container">
+{issue02Cover && (
+  <a class="issue-cover-link" href="/issues/02/">
+    <p class="issue-label">ISSUE 02</p>
+    <figure class="issue-cover">
+      <Image
+        src={issue02Cover}
+        alt="Karuna Sagar Issue 02 cover"
+        class="issue-cover-image"
+        loading="eager"
+      />
+    </figure>
+  </a>
+)}
 
-      <!-- Cover -->
-      {cover && (
-        <figure class="zine-page cover-page">
-          <Image
-            src={cover}
-            alt="Cover of Karuna Sagar"
-            class="zine-image"
-            loading="eager"
-            fetchpriority="high"
-          />
-        </figure>
-      )}
+{issue01Cover && (
+  <a class="issue-cover-link" href="/issues/01/">
+    <p class="issue-label">ISSUE 01</p>
+    <figure class="issue-cover">
+      <Image
+        src={issue01Cover}
+        alt="Karuna Sagar Issue 01 cover"
+        class="issue-cover-image"
+        loading="eager"
+      />
+    </figure>
+  </a>
+)}
 
-      <!-- Interior pages -->
-      <section class="zine-pages" aria-label="Zine pages">
-        {pages.map((page, index) => (
-          <figure class="zine-page interior-page">
-            <Image
-              src={page[1]}
-              alt={`Karuna Sagar, page ${index + 1}`}
-              class="zine-image"
-              loading="lazy"
-              decoding="async"
-            />
-          </figure>
-        ))}
       </section>
-
     </main>
-    <Comments />
-    <!-- Minimal ending -->
+
     <footer class="site-footer">
       <span>KARUNA SAGAR</span>
       <span>AN EVERYDAY AMBEDKARITE ZINE BY MAYAH</span>
     </footer>
-
-    <script>
-      // =====================================
-      // READING PROGRESS
-      // =====================================
-
-      const progress = document.querySelector(".reading-progress");
-      const progressFill = document.querySelector(
-        ".reading-progress__fill"
-      );
-
-      let ticking = false;
-
-      function updateProgress() {
-        const scrollable =
-          document.documentElement.scrollHeight - window.innerHeight;
-
-        const percentage =
-          scrollable > 0
-            ? Math.min(
-                100,
-                Math.max(0, (window.scrollY / scrollable) * 100)
-              )
-            : 0;
-
-        if (progressFill instanceof HTMLElement) {
-          progressFill.style.transform =
-            `scaleX(${percentage / 100})`;
-        }
-
-        if (progress instanceof HTMLElement) {
-          progress.setAttribute(
-            "aria-valuenow",
-            String(Math.round(percentage))
-          );
-        }
-
-        ticking = false;
-      }
-
-      function requestProgressUpdate() {
-        if (!ticking) {
-          requestAnimationFrame(updateProgress);
-          ticking = true;
-        }
-      }
-
-      window.addEventListener("scroll", requestProgressUpdate, {
-        passive: true,
-      });
-
-      window.addEventListener("resize", requestProgressUpdate);
-      window.addEventListener("load", updateProgress);
-
-      updateProgress();
-
-
-      // =====================================
-      // DESKTOP SCROLL SPEED: 0.65x
-      // =====================================
-	 const scrollSpeed = 0.65;
-
-// Desktop mouse-wheel scrolling
-let targetScroll = window.scrollY;
-let animationFrame = null;
-
-function smoothScroll() {
-  const difference = targetScroll - window.scrollY;
-
-  if (Math.abs(difference) < 0.5) {
-    window.scrollTo(0, targetScroll);
-    animationFrame = null;
-    return;
-  }
-
-  window.scrollTo(0, window.scrollY + difference * 0.12);
-  animationFrame = requestAnimationFrame(smoothScroll);
-}
-
-window.addEventListener("wheel", (event) => {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-  event.preventDefault();
-
-  const maxScroll =
-    document.documentElement.scrollHeight - window.innerHeight;
-
-  targetScroll = Math.max(
-    0,
-    Math.min(targetScroll + event.deltaY * scrollSpeed, maxScroll)
-  );
-
-  if (animationFrame === null) {
-    animationFrame = requestAnimationFrame(smoothScroll);
-  }
-}, 
-{ passive: false 
-	
-});
-
-// Mobile touch scrolling
-    
-    </script>
-    <SpeedInsights />
   </body>
 </html>
