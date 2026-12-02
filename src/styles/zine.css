@@ -401,3 +401,12 @@ body {
   letter-spacing: 0.06em;
   text-align: left;
 }
+.site-visit-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #777777;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 9px;
+  letter-spacing: 0.07em;
+}

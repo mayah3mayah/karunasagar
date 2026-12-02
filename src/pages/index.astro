@@ -3,7 +3,7 @@
 import { Image } from "astro:assets";
 import type { ImageMetadata } from "astro";
 import "../styles/zine.css";
-
+import SiteVisits from "../components/SiteVisits.astro";
 const issue01Files = import.meta.glob(
   "../assets/issue-01/*.{jpg,jpeg,png,webp,avif}",
   {
@@ -98,10 +98,11 @@ const issue02Cover = findCover(issue02Files);
 
       </section>
     </main>
-
+<SiteVisits showCount={true} />
     <footer class="site-footer">
-      <span>KARUNA SAGAR</span>
-      <span>AN EVERYDAY AMBEDKARITE ZINE BY MAYAH</span>
-    </footer>
+  <span>KARUNA SAGAR</span>
+  <span>AN EVERYDAY AMBEDKARITE ZINE BY MAYAH</span>
+  
+</footer>
   </body>
 </html>

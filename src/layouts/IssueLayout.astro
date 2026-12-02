@@ -5,7 +5,7 @@ import type { ImageMetadata } from "astro";
 import "../styles/zine.css";
 import SpeedInsights from "@vercel/speed-insights/astro";
 import Comments from "../components/comments.astro";
-
+import SiteVisits from "../components/SiteVisits.astro";
 interface Props {
   issue: "01" | "02";
 }
@@ -88,6 +88,8 @@ const pages = issueEntries
 </main>
 
 <Comments issue={issue} />
+
+<SiteVisits showCount={true} />
 
 <footer class="site-footer">
   <span>KARUNA SAGAR</span>

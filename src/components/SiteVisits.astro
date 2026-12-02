@@ -1,0 +1,73 @@
+---
+interface Props {
+  showCount?: boolean;
+}
+
+const { showCount = false } = Astro.props;
+---
+
+{showCount && (
+  <div class="site-visit-count">
+    <span>VISITORS</span>
+    <span id="site-visit-total">—</span>
+  </div>
+)}
+
+<script>
+  import { createClient } from "@supabase/supabase-js";
+
+  const supabase = createClient(
+    import.meta.env.PUBLIC_SUPABASE_URL,
+    import.meta.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  );
+
+  const sessionKey = "karuna-sagar-visit-counted";
+
+  async function updateVisitCount() {
+    try {
+      // Count only once per browser tab session.
+      if (!sessionStorage.getItem(sessionKey)) {
+        const { error } = await supabase.rpc("record_site_visit");
+
+        if (error) throw error;
+
+        sessionStorage.setItem(sessionKey, "true");
+      }
+
+      // Read the current total, including on the homepage
+      // if the visitor first entered through an issue page.
+      const { data, error } = await supabase.rpc(
+        "get_site_visit_count"
+      );
+
+      if (error) throw error;
+
+      const counter = document.querySelector("#site-visit-total");
+
+      if (counter) {
+        counter.textContent = Number(data).toLocaleString("en-IN");
+      }
+    } catch (error) {
+      console.error("Visitor counter error:", error);
+    }
+  }
+
+  updateVisitCount();
+</script>
+
+<style>
+  .site-visit-count {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #777777;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 9px;
+    letter-spacing: 0.07em;
+  }
+
+  #site-visit-total {
+    color: #1747c9;
+    font-weight: 600;
+  }
+</style>
